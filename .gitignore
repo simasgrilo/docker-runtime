@@ -1,2 +1,4 @@
 .git
 alpine-*
+.venv
+__pycache__*

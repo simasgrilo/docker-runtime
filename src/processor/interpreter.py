@@ -1,9 +1,12 @@
 """Base class for main program command interpreter"""
 
 import subprocess
-from typing import List
-class Interpreter:
+import os
+from typing import List, Optional
+from .executor import Executor, ProgramType
 
+class Interpreter:
+    """class to interpret the command to be run"""
     def __init__(self):
         self.command = None
         self.args = []
@@ -14,19 +17,45 @@ class Interpreter:
            want to run only 'run' command, and no arbitraty calls (e.g., get rid
            of chmod or sudo calls in here)
         """
-        if args[0].lower() != 'run':
+        print('prince', args)
+        self.command = self.determine_command(args[1], args[2::])
+
+    def determine_command(self, command: str, args) -> Optional[Executor]:
+        """
+        Method to determine whether this is to spawn the namespace or the execution
+        of ccrun within the new namespace.
+        the idea is to know when to spawn the process (e.g., if the full command
+        is passed - "ccrun run <command> <args>", ccrun will spawn a new process passing
+        as arguments only "run <command> <args>". The spanwed process will
+        then run the command interpreter "recursively" and execute it in the namespace 
+        """
+        print(command, command.lower() != 'run', args)
+        if command.lower() != 'run' and command.lower() != 'ccrun':
            raise ValueError("Command not recognized")
-        self.command = args[1]
-        self.args = args[2::]
+        # TODO move the reference to .venv to the standard
+        # Python implementation, or get a .env file or some sort
+        # of variable to point to the Python installation to be used 
+        # TODO namespace should be parametrized?
+        # note: this assumes that the libc call made in the C program is compiled.
+        # a makefile will be required later on.
+        # note: having the python main program triggered from execv requires privileged access
+        command_strategy = {
+            'ccrun': Executor(['./src/processor/libc/namespace', 'dev-unix'], 
+                              ProgramType.syscall, ['.venv/bin/python3', 
+                                                    '/home/erick/Documents/projects/docker-runtime/src/main.py'] + args),
+            'run': Executor([], ProgramType.ccrun, args)
+        }
+        try:
+            exec_cmd = command_strategy[command]
+        except KeyError as exc:
+            raise ValueError(f'Command {command} not recognized') from exc
+        return exec_cmd
     
     def run(self, args: List[str]):
         self.parse(args)
         if not self.command:
             raise ValueError("Command not recognized")
         try:
-            command = [self.command] + self.args # pyright: ignore[reportArgumentType, reportCallIssue]
-            subprocess.run(command)
+            self.command.exec() # type: ignore
         except Exception as e:
             print(e)
-
-

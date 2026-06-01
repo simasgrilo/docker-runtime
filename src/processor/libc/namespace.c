@@ -16,6 +16,31 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
+char *getProgram(char **arg) {
+    const int numArgsProgram = 1;
+    char* program[numArgsProgram];
+    int pos = 0;
+    for (int i = 2; i < 4; i++) {
+        program[pos] = (char*) malloc(sizeof(arg[i]));
+        program[pos] = arg[i];
+        //printf("program %s \n", program[pos]);
+        pos++;
+    }
+    // concatenate the program executable into only one string as required by exec
+    // function family
+    char* programConcat = (char*) malloc(sizeof(program) * numArgsProgram);
+    memset(programConcat, '\0', sizeof(programConcat));
+    strcpy(programConcat,program[0]);
+    /*strcat(programConcat, " ");
+    strcat(programConcat,program[1]);
+    for (int i = 0; i < sizeof(program); i++){
+        free(program[i]);
+    }*/
+    //TODO there is a bug in this program which prevents any other 
+    //malloc to work - what the fuck
+    return programConcat;
+}
+
 static int childFunc(void *arg) {
     // this is the function that sets the container UTM namespace, 
     // and triggers the second process of ccrun which will be run in the isolated instances
@@ -25,25 +50,23 @@ static int childFunc(void *arg) {
     /* based off man namespaces examples section - namely the part that points to 
        clone(2)
     */
-    char** argv = arg;
-    char* program[2];
-    // size of the actual parameters to be executed:
-    // remove 2 from the original call 
-    // remove 2 from the Python process interpretr call that will be made by
-    // child process
-    const int commandSize = 4;
-    char** command = (char**)malloc(sizeof(argv) - commandSize);
+    char** argv = (char**) arg;
+    if (sizeof(argv) < 4){
+        err(EXIT_FAILURE, "argv");
+    }
+    //char* programConcat = getProgram(argv);
+    printf("my program %s \n", programConcat);
+    /* Actual arguments starts at position 2
+       both the interpreter and the file to be executed needs
+       to be in the argv passed to exec - see man 2 execv
+    */
+    char** command = (char**) malloc(sizeof(argv) - 2);
+    int pos = 0;
     for (int i = 2; i < sizeof(argv); i++) {
-        if (i - 2 < 2){
-            program[i - 2] = (char*) malloc(sizeof(argv[i]));
-            program[i - 2] = argv[i];
-            printf("program %s \n", program[i - 2]);
-        }
-        else {
-            command[i - 2] = (char*) malloc(sizeof(argv[i]));
-            command[i - 2] = argv[i];
-            printf("command %s \n", command[i - 2]);
-        }
+        command[pos] = (char*) malloc(sizeof(argv[i]));
+        command[pos] = argv[i];
+        printf("command %s \n \n", command[pos]);
+        pos++;
     }
     char *hostname = argv[1];
     if (sethostname(hostname, strlen(hostname)) == -1){
@@ -53,14 +76,10 @@ static int childFunc(void *arg) {
         err(EXIT_FAILURE, "uname");
     }
     printf("uts.nodename in child: %s\n", uts.nodename);
-    /*example: keep the namespace open so we can see other children joining the same namespace*/
-    sleep(2);
-    //concatenate the program executable into only one string
-    char* programConcat = (char*) malloc(sizeof(program[0]) + sizeof(program[1]));
-    memset(programConcat, '\0', sizeof(programConcat));
-    printf("sizeoof %i \n", sizeof(programConcat));
-
-    //execv(program, command);
+    int ret = execv(command[0],command);
+    if (ret != 0) {
+        err(EXIT_FAILURE, "execv");
+    }
     return 0;
 }
 

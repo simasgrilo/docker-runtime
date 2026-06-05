@@ -7,9 +7,12 @@ from .executor import Executor, ProgramType
 
 class Interpreter:
     """class to interpret the command to be run"""
-    def __init__(self):
+    def __init__(self, **kwargs):
         self.command = None
         self.args = []
+        self.config = kwargs
+        self.output_file = self.config.get('outputFile')
+        #TODO: arrumar de self.config o diretório onde o arquivo será salvo.
 
     def parse(self, args: List[str]):
         """Arguments parsing - this might be handed to a marshaller later
@@ -17,7 +20,6 @@ class Interpreter:
            want to run only 'run' command, and no arbitraty calls (e.g., get rid
            of chmod or sudo calls in here)
         """
-        print('prince', args)
         self.command = self.determine_command(args[1], args[2::])
 
     def determine_command(self, command: str, args) -> Optional[Executor]:
@@ -29,7 +31,6 @@ class Interpreter:
         as arguments only "run <command> <args>". The spanwed process will
         then run the command interpreter "recursively" and execute it in the namespace 
         """
-        print(command, command.lower() != 'run', args)
         if command.lower() != 'run' and command.lower() != 'ccrun':
            raise ValueError("Command not recognized")
         # TODO move the reference to .venv to the standard
@@ -42,8 +43,9 @@ class Interpreter:
         command_strategy = {
             'ccrun': Executor(['./src/processor/libc/namespace', 'dev-unix'], 
                               ProgramType.syscall, ['.venv/bin/python3', 
-                                                    '/home/erick/Documents/projects/docker-runtime/src/main.py'] + args),
-            'run': Executor([], ProgramType.ccrun, args)
+                                                    '/home/erick/Documents/projects/docker-runtime/src/main.py'] + args
+                                                    ,self.output_file),
+            'run': Executor([], ProgramType.ccrun, args, self.output_file)
         }
         try:
             exec_cmd = command_strategy[command]
@@ -56,6 +58,6 @@ class Interpreter:
         if not self.command:
             raise ValueError("Command not recognized")
         try:
-            self.command.exec() # type: ignore
+            ret = self.command.exec() # type: ignore
         except Exception as e:
             print(e)

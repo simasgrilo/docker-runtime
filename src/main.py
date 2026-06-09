@@ -3,7 +3,7 @@ import sys
 from src.processor.interpreter import Interpreter
 
 def main():
-    exec = Interpreter()
+    exec = Interpreter(None)
     exec.run(sys.argv)
 
 if __name__ == '__main__':

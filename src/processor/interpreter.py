@@ -3,15 +3,14 @@
 import subprocess
 import os
 from typing import List, Optional
-from .executor import Executor, ProgramType
+from .executor import Executor, ProgramType, ExecutorConfig
 
 class Interpreter:
     """class to interpret the command to be run"""
-    def __init__(self, **kwargs):
+    def __init__(self, config_args: ExecutorConfig | None):
         self.command = None
         self.args = []
-        self.config = kwargs
-        self.output_file = self.config.get('outputFile')
+        self.config_args = config_args
         #TODO: arrumar de self.config o diretório onde o arquivo será salvo.
 
     def parse(self, args: List[str]):
@@ -44,8 +43,8 @@ class Interpreter:
             'ccrun': Executor(['./src/processor/libc/namespace', 'dev-unix'], 
                               ProgramType.syscall, ['.venv/bin/python3', 
                                                     '/home/erick/Documents/projects/docker-runtime/src/main.py'] + args
-                                                    ,self.output_file),
-            'run': Executor([], ProgramType.ccrun, args, self.output_file)
+                                                    , self.config_args),
+            'run': Executor([], ProgramType.ccrun, args, self.config_args)
         }
         try:
             exec_cmd = command_strategy[command]
@@ -59,5 +58,6 @@ class Interpreter:
             raise ValueError("Command not recognized")
         try:
             ret = self.command.exec() # type: ignore
+            print("exec", ret)
         except Exception as e:
             print(e)

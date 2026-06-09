@@ -56,8 +56,9 @@ class Interpreter:
         self.parse(args)
         if not self.command:
             raise ValueError("Command not recognized")
+        return_code = -1
         try:
-            ret = self.command.exec() # type: ignore
-            print("exec", ret)
+            return_code = self.command.exec() # type: ignore
         except Exception as e:
             print(e)
+        return return_code

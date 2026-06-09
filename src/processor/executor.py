@@ -46,6 +46,6 @@ class Executor:
             ret_code = subprocess.run(params, capture_output=self.capture_output)
          else:
             self.output_handler.open_fp()
-            ret_code = subprocess.run(params,stdout=subprocess.STDOUT)
-            self.output_handler.close_fp()
+            ret_code = subprocess.run(params,stdout=self.output_handler.get_fp())
+            self.output_handler.close()
       return ret_code

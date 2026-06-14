@@ -3,3 +3,4 @@ alpine*
 .venv
 __pycache__*
 *namespace
+.vscode

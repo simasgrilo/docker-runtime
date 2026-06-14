@@ -16,30 +16,6 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-char *getProgram(char **arg) {
-    const int numArgsProgram = 1;
-    char* program[numArgsProgram];
-    int pos = 0;
-    for (int i = 2; i < 4; i++) {
-        program[pos] = (char*) malloc(sizeof(arg[i]));
-        program[pos] = arg[i];
-        //printf("program %s \n", program[pos]);
-        pos++;
-    }
-    // concatenate the program executable into only one string as required by exec
-    // function family
-    char* programConcat = (char*) malloc(sizeof(program) * numArgsProgram);
-    memset(programConcat, '\0', sizeof(programConcat));
-    strcpy(programConcat,program[0]);
-    /*strcat(programConcat, " ");
-    strcat(programConcat,program[1]);
-    for (int i = 0; i < sizeof(program); i++){
-        free(program[i]);
-    }*/
-    //TODO there is a bug in this program which prevents any other 
-    //malloc to work - what the fuck
-    return programConcat;
-}
 
 static int childFunc(void *arg) {
     // this is the function that sets the container UTM namespace, 
@@ -54,8 +30,6 @@ static int childFunc(void *arg) {
     if (sizeof(argv) < 4){
         err(EXIT_FAILURE, "argv");
     }
-    //char* programConcat = getProgram(argv);
-    printf("my program %s \n", programConcat);
     /* Actual arguments starts at position 2
        both the interpreter and the file to be executed needs
        to be in the argv passed to exec - see man 2 execv

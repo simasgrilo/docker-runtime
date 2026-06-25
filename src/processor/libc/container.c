@@ -21,27 +21,16 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-/*
-int prepare(char *root){
-    int rootSize = strlen(containerRoot) + strlen(cmdExec) + 2;
-    char *chrootDest = (char *) calloc(rootSize, sizeof(char*));
-    snprintf(chrootDest, rootSize,"%s %s", containerRoot,cmdExec);
-    printf("chroot exec is %s\n", chrootDest);
-    int chsuccess = chroot(containerRoot);
-    printf("chsuccess is %i\n", chsuccess);
-    if (chsuccess != 0) {
-        err(EXIT_FAILURE, "chret");
-    }
-}
-*/
 
 int main(int argc, char *argv[]) {
     // excludes the root that will be assigned to another variable
-    char** command = (char**) malloc(sizeof(argv) - 1);
+    int length = sizeof(argv) / sizeof(argv[0]);
+    printf("sizeof argv is %i \n", length);
+    char** command = (char**) malloc(sizeof(argv));
     int pos = 0;
     char *containerRoot;
     // drops first argument as its the C program name
-    for (int i = 1; i < argc; i++) {
+    for (int i = 1; i < sizeof(argv) - 4; i++) {
         if (i == 1){
             // retrieve the container root
             containerRoot = (char*) malloc(sizeof(argv[i]));
@@ -53,14 +42,16 @@ int main(int argc, char *argv[]) {
         pos++;
     }
     printf("chroot is %s\n", containerRoot);
-    /*for (int i = 0; i < sizeof(command); i++)
-        printf("commands are: %s\n", command[i]); */
+
     int chrootSuccess = chroot(containerRoot);
     printf("chrootSuccess is %i\n", chrootSuccess);
     if (chrootSuccess != 0) {
         err(EXIT_FAILURE, "chret");
     }
-    int ret = execv(command[0],command);
+    //chroot does not automatically changes the working dir to the chrooted jail.
+    int chdirSuccess = chdir("/");
+    printf("chdir is %i\n", chdirSuccess);
+    int ret = execv(command[0], command);
     if (ret != 0) {
         err(EXIT_FAILURE, "execv");
     }

@@ -43,7 +43,6 @@ static int childFunc(void *arg) {
     for (int i = 2; i < sizeof(argv); i++) {
         command[pos] = (char*) malloc(sizeof(argv[i]));
         command[pos] = argv[i];
-        printf("command %s \n \n", command[pos]);
         pos++;
     }
     char *hostname = argv[1];

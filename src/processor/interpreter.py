@@ -41,10 +41,10 @@ class Interpreter:
         # note: having the python main program triggered from execv requires privileged access
         command_strategy = {
             'ccrun': Executor(['./src/processor/libc/namespace', 'dev-unix'], 
-                              ProgramType.syscall, ['.venv/bin/python3', 
+                              ProgramType.syscall, ['/home/erick/Documents/projects/docker-runtime/.venv/bin/python3', 
                                                     '/home/erick/Documents/projects/docker-runtime/src/main.py'] + args
                                                     , self.config_args),
-            'run': Executor([], ProgramType.ccrun, args, self.config_args)
+            'run': Executor(['./src/processor/libc/container'], ProgramType.ccrun, args, self.config_args)
         }
         try:
             exec_cmd = command_strategy[command]

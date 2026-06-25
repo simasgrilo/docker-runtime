@@ -31,8 +31,12 @@ static int childFunc(void *arg) {
         err(EXIT_FAILURE, "argv");
     }
     /* Actual arguments starts at position 2
-       both the interpreter and the file to be executed needs
-       to be in the argv passed to exec - see man 2 execv
+       argv[0] and argv[1] are respectively the C executable program absolute name
+       and the namespace provided (to which will be set the hostname)
+       by syscall sethostname.
+       Note: both the interpreter (.py program) and the file 
+       to be executed needs to be in the argv passed to exec 
+       - see man2 execv
     */
     char** command = (char**) malloc(sizeof(argv) - 2);
     int pos = 0;
@@ -104,7 +108,7 @@ int main(int argc, char *argv[]){
     if (waitpid(pid, NULL, 0) == -1){
         err(EXIT_FAILURE, "waitpid");
     }
-    printf("Child has terminated");
+    printf("Child has terminated\n");
     exit(EXIT_SUCCESS);
 
 }

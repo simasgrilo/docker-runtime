@@ -91,7 +91,9 @@ int main(int argc, char *argv[]){
        its execution starts in the function defined by childProcess
     */
 
-    pid = clone(childFunc, stackTop, CLONE_NEWUTS | SIGCHLD, argv);
+    pid = clone(childFunc, stackTop, CLONE_NEWUTS 
+                                     | CLONE_NEWPID
+                                     | SIGCHLD, argv);
     if (pid == -1) {
         err(EXIT_FAILURE, "clone");
     }

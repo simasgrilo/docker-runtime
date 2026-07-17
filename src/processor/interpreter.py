@@ -40,7 +40,7 @@ class Interpreter:
         # a makefile will be required later on.
         # note: having the python main program triggered from execv requires privileged access
         command_strategy = {
-            'ccrun': Executor(['./src/processor/libc/namespace', 'dev-unix'], 
+            'ccrun': Executor(['./src/processor/libc/namespace', 'container'], 
                               ProgramType.syscall, ['/home/erick/Documents/projects/docker-runtime/.venv/bin/python3', 
                                                     '/home/erick/Documents/projects/docker-runtime/src/main.py'] + args
                                                     , self.config_args),

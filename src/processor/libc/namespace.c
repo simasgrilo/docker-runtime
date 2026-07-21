@@ -93,6 +93,7 @@ int main(int argc, char *argv[]){
 
     pid = clone(childFunc, stackTop, CLONE_NEWUTS 
                                      | CLONE_NEWPID
+                                     | CLONE_NEWNS
                                      | SIGCHLD, argv);
     if (pid == -1) {
         err(EXIT_FAILURE, "clone");
@@ -105,10 +106,11 @@ int main(int argc, char *argv[]){
     if (uname(&uts) == -1) {
         err(EXIT_FAILURE, "uname");
     }
-    printf("uts.nodename in parent: %s\n", uts.nodename);
     if (waitpid(pid, NULL, 0) == -1){
         err(EXIT_FAILURE, "waitpid");
     }
+    // in case of container abort
+    int unmountSuccess = umount("proc");
     printf("Child has terminated\n");
     exit(EXIT_SUCCESS);
 

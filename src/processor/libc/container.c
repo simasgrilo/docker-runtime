@@ -19,6 +19,7 @@
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
+#include <sys/mount.h>
 #include <unistd.h>
 
 
@@ -42,18 +43,32 @@ int main(int argc, char *argv[]) {
         pos++;
     }
     printf("chroot is %s\n", containerRoot);
-
     int chrootSuccess = chroot(containerRoot);
     printf("chrootSuccess is %i\n", chrootSuccess);
     if (chrootSuccess != 0) {
         err(EXIT_FAILURE, "chret");
     }
-    //chroot does not automatically changes the working dir to the chrooted jail.
+    // mounts to the new procfs created with CLONE_NEWNS
+    int mountSuccess = mount("proc", "/proc","proc", 0, NULL);
+    printf("mount is %i\n", mountSuccess);
+    if (mountSuccess != 0){
+        err(EXIT_FAILURE, "mount");
+    }
+    // and stop sharing the mount namespace with the host. the standard
+    // behavior is sharing
+
+    // chroot does not automatically changes the working dir to 
+    // the root of the chrooted jail.
     int chdirSuccess = chdir("/");
     printf("chdir is %i\n", chdirSuccess);
+    if (chdirSuccess != 0) {
+        err(EXIT_FAILURE, "chdir");
+    }
     int ret = execv(command[0], command);
     if (ret != 0) {
         err(EXIT_FAILURE, "execv");
     }
+    int unmountSuccess = umount("proc");
+    printf("end of child container\n");
 
 }

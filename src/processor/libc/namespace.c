@@ -14,6 +14,7 @@
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
+#include <sys/mount.h>
 #include <unistd.h>
 
 
@@ -31,15 +32,18 @@ static int childFunc(void *arg) {
         err(EXIT_FAILURE, "argv");
     }
     /* Actual arguments starts at position 2
-       both the interpreter and the file to be executed needs
-       to be in the argv passed to exec - see man 2 execv
+       argv[0] and argv[1] are respectively the C executable program absolute name
+       and the namespace provided (to which will be set the hostname)
+       by syscall sethostname.
+       Note: both the interpreter (.py program) and the file 
+       to be executed needs to be in the argv passed to exec 
+       - see man2 execv
     */
     char** command = (char**) malloc(sizeof(argv) - 2);
     int pos = 0;
     for (int i = 2; i < sizeof(argv); i++) {
         command[pos] = (char*) malloc(sizeof(argv[i]));
         command[pos] = argv[i];
-        printf("command %s \n \n", command[pos]);
         pos++;
     }
     char *hostname = argv[1];
@@ -50,10 +54,31 @@ static int childFunc(void *arg) {
         err(EXIT_FAILURE, "uname");
     }
     printf("uts.nodename in child: %s\n", uts.nodename);
+    // mounts a new file system for this container:
+    // note: below is required to make the clone process to IGNORE
+    // the shared subtree from clone with CLONE_NEWNS. by default,
+    // a new mount namespace shares EVERYTHING between child and parent
+    // the below instruction, starting for the root mount, unshares
+    // with the parent process recursively with EVERYTHING from
+    // within
+    // see: man mount, man mount_namespaces and the documentation of this
+    // project for more details
+    int rootMount = mount("/", "/", NULL, MS_PRIVATE | MS_REC, NULL);
+    if (rootMount == -1) {
+        err(EXIT_FAILURE, "rootMount");
+    }
+    printf("rootMount is %i\n", rootMount);
+    
+    int mountSuccess = mount("test", "/proc","proc", 0, NULL);
+    printf("mountSuccess is %i\n", mountSuccess);
+    if (mountSuccess == -1) {
+        err(EXIT_FAILURE, "mount");
+    }
     int ret = execv(command[0],command);
     if (ret != 0) {
         err(EXIT_FAILURE, "execv");
     }
+    int unmountSuccess = umount("test");
     return 0;
 }
 
@@ -88,7 +113,10 @@ int main(int argc, char *argv[]){
        its execution starts in the function defined by childProcess
     */
 
-    pid = clone(childFunc, stackTop, CLONE_NEWUTS | SIGCHLD, argv);
+    pid = clone(childFunc, stackTop, CLONE_NEWUTS 
+                                     | CLONE_NEWPID
+                                     | CLONE_NEWNS
+                                     | SIGCHLD, argv);
     if (pid == -1) {
         err(EXIT_FAILURE, "clone");
     }
@@ -100,11 +128,12 @@ int main(int argc, char *argv[]){
     if (uname(&uts) == -1) {
         err(EXIT_FAILURE, "uname");
     }
-    printf("uts.nodename in parent: %s\n", uts.nodename);
     if (waitpid(pid, NULL, 0) == -1){
         err(EXIT_FAILURE, "waitpid");
     }
-    printf("Child has terminated");
+    // in case of container abort
+    int unmountSuccess = umount("proc");
+    printf("Child has terminated\n");
     exit(EXIT_SUCCESS);
 
 }

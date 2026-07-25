@@ -49,13 +49,11 @@ int main(int argc, char *argv[]) {
         err(EXIT_FAILURE, "chret");
     }
     // mounts to the new procfs created with CLONE_NEWNS
-    int mountSuccess = mount("proc", "/proc","proc", 0, NULL);
+    /*int mountSuccess = mount("proc", "/proc","proc", 0, NULL);
     printf("mount is %i\n", mountSuccess);
     if (mountSuccess != 0){
         err(EXIT_FAILURE, "mount");
-    }
-    // and stop sharing the mount namespace with the host. the standard
-    // behavior is sharing
+    }*/
 
     // chroot does not automatically changes the working dir to 
     // the root of the chrooted jail.
@@ -68,7 +66,7 @@ int main(int argc, char *argv[]) {
     if (ret != 0) {
         err(EXIT_FAILURE, "execv");
     }
-    int unmountSuccess = umount("proc");
+    //int unmountSuccess = umount("proc");
     printf("end of child container\n");
 
 }

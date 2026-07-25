@@ -14,6 +14,7 @@
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
+#include <sys/mount.h>
 #include <unistd.h>
 
 
@@ -53,10 +54,31 @@ static int childFunc(void *arg) {
         err(EXIT_FAILURE, "uname");
     }
     printf("uts.nodename in child: %s\n", uts.nodename);
+    // mounts a new file system for this container:
+    // note: below is required to make the clone process to IGNORE
+    // the shared subtree from clone with CLONE_NEWNS. by default,
+    // a new mount namespace shares EVERYTHING between child and parent
+    // the below instruction, starting for the root mount, unshares
+    // with the parent process recursively with EVERYTHING from
+    // within
+    // see: man mount, man mount_namespaces and the documentation of this
+    // project for more details
+    int rootMount = mount("/", "/", NULL, MS_PRIVATE | MS_REC, NULL);
+    if (rootMount == -1) {
+        err(EXIT_FAILURE, "rootMount");
+    }
+    printf("rootMount is %i\n", rootMount);
+    
+    int mountSuccess = mount("test", "/proc","proc", 0, NULL);
+    printf("mountSuccess is %i\n", mountSuccess);
+    if (mountSuccess == -1) {
+        err(EXIT_FAILURE, "mount");
+    }
     int ret = execv(command[0],command);
     if (ret != 0) {
         err(EXIT_FAILURE, "execv");
     }
+    int unmountSuccess = umount("test");
     return 0;
 }
 

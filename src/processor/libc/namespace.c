@@ -20,6 +20,20 @@
 #include <errno.h>
 #include <limits.h>
 
+
+/*
+  the structure below will be used to organize the arguments passed to
+   childFunc in two:
+   1) original arguments to be passed, and
+   2) the file descriptor used as a pipe to sync both child and parent process,
+      to guarantee that the execv to be executed will have the capabilites of the
+      root uid.
+*/
+struct child_args {
+    char **argv; /* command to be executed by child process*/
+    int pipe_fd[2] /* Pipe used to sync parent and child*/
+};
+
 static int childFunc(void *arg) {
     // this is the function that sets the container UTM namespace, 
     // and triggers the second process of ccrun which will be run in the isolated instances
@@ -29,8 +43,23 @@ static int childFunc(void *arg) {
     /* based off man namespaces examples section - namely the part that points to 
        clone(2)
     */
-   sleep(60);
-    char** argv = (char**) arg;
+    struct child_args *args = arg;
+    char ch;
+    /* run the pipe process before running any other task:
+       wait until the parent has updated uid_map and gid_map
+       this will wait for a EOF signal on the pipe that will be closed
+       by the parent process after clone is called, after running the
+       functions to write to such files. 
+    */
+    close(args->pipe_fd[1]);
+    if (read(args->pipe_fd[0], &ch, 1) != 0) {
+        fprintf(stderr, "Failure in child: read from pipe returned != 0\n");
+        exit(EXIT_FAILURE);
+    }
+    close(args->pipe_fd[0]);
+
+    // even with the new child_args format, there is no change in the arguments passed.
+    char** argv = (char**) args->argv;
     if (sizeof(argv) < 4){
         err(EXIT_FAILURE, "argv");
     }
@@ -147,6 +176,14 @@ int main(int argc, char *argv[]){
     char *stackTop;
     pid_t pid;
     struct utsname uts;
+    struct child_args args;
+    const int MAP_BUF_SIZE = 100;
+    char mapBuff[MAP_BUF_SIZE];
+    char mapPath[PATH_MAX];
+    char* uidMap;
+    char* gidMap;
+
+
     if (argc < 2){
         fprintf(stderr, "usage: %s <child-hostname>\n", argv[0]);
         exit(EXIT_SUCCESS);
@@ -162,15 +199,21 @@ int main(int argc, char *argv[]){
     stackTop = stack + STACK_SIZE; // the process can use the addressed space
     // between stack and stackTop (see pointer arithmetic)
 
+    /*
+       starts the pipe in the parent process
+    */
+    if (pipe(args.pipe_fd) == -1) {
+        err(EXIT_FAILURE, "pipe");
+    }
     /* spawns child process in here
        its execution starts in the function defined by childProcess
     */
-
+    args.argv = argv;
     pid = clone(childFunc, stackTop, CLONE_NEWUTS 
                                      | CLONE_NEWPID
                                      | CLONE_NEWNS
                                      | CLONE_NEWUSER
-                                     | SIGCHLD, argv);
+                                     | SIGCHLD, &args);
     if (pid == -1) {
         err(EXIT_FAILURE, "clone");
     }
@@ -187,6 +230,21 @@ int main(int argc, char *argv[]){
     // the parent process needs to write to this file as it is the only
     // between the two that is in the parent user namespace of the process pid,
     // which is the host user namespace.
+    
+    //initialize both the uid_map file directory and the row to be written
+    snprintf(mapPath, PATH_MAX, "/proc/%jd/uid_map", 
+            (intmax_t) pid);
+    snprintf(mapBuff, MAP_BUF_SIZE, "0 %jd 1", (intmax_t) getuid());
+    uidMap = mapBuff;
+    update_map(uidMap, mapPath);
+
+    //initialize both the gid_map file directory and the row to be written
+    procSetgroupsWrite(pid, "deny");
+    snprintf(mapPath, PATH_MAX, "/proc/%jd/gid_map", 
+             (intmax_t) pid);
+    snprintf(mapBuff, MAP_BUF_SIZE, "0 %ld 1", (intmax_t) getgid());
+    gidMap = mapBuff;
+    update_map(gidMap, mapPath);
 
     if (munmap(stack, STACK_SIZE)){
         err(EXIT_FAILURE, "munmap");
@@ -196,6 +254,7 @@ int main(int argc, char *argv[]){
     if (uname(&uts) == -1) {
         err(EXIT_FAILURE, "uname");
     }
+    close(args.pipe_fd[1]);
     if (waitpid(pid, NULL, 0) == -1){
         err(EXIT_FAILURE, "waitpid");
     }

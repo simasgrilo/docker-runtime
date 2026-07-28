@@ -16,7 +16,9 @@
 #include <sys/utsname.h>
 #include <sys/mount.h>
 #include <unistd.h>
-
+#include <fcntl.h>
+#include <errno.h>
+#include <limits.h>
 
 static int childFunc(void *arg) {
     // this is the function that sets the container UTM namespace, 
@@ -27,6 +29,7 @@ static int childFunc(void *arg) {
     /* based off man namespaces examples section - namely the part that points to 
        clone(2)
     */
+   sleep(60);
     char** argv = (char**) arg;
     if (sizeof(argv) < 4){
         err(EXIT_FAILURE, "argv");
@@ -82,6 +85,57 @@ static int childFunc(void *arg) {
     return 0;
 }
 
+/*see man 7 user_namespaces. the function below is requred to be
+  able to write to the gid_map on /proc/$$/gid_map
+*/
+void procSetgroupsWrite(pid_t childPid, char *map) {
+    char setGroupsPath[PATH_MAX];
+    int fd;
+    snprintf(setGroupsPath, PATH_MAX, "/proc/%jd/setgroups",
+    (intmax_t) childPid);
+    fd = open(setGroupsPath, O_RDWR);
+    if (fd == -1) {
+        /* file could not be opened. This can happen if the underlying system does
+           not support /proc/$$/setgroups. If the file does not exist, then no
+           further action is required        
+        */
+       if (errno != ENOENT){
+            fprintf(stderr, "ERROR: open %s: %s \n", setGroupsPath, strerror(errno));
+       }
+       return;
+    }
+    if (write(fd, map, strlen(map)) == -1) {
+        // error upon writing to gid_map file of the process
+        fprintf(stderr, "ERROR: write %s: %s \n", setGroupsPath, strerror(errno));
+    }
+    close(fd);
+}
+
+/* function to update the map for user id in file uid_map.
+   only one string is expected in map_file, namely 0 <pid> 1
+   which will be invoked by the parent process
+*/
+
+void update_map(char *mapping, char *map_file) {
+    int fd;
+    size_t map_len = strlen(mapping);
+    fd = open(map_file, O_RDWR);
+    if (fd == -1) {
+        // error upon file opening
+        fprintf(stderr, "ERROR: open %s: %s \n", map_file, strerror(errno));
+        exit(EXIT_FAILURE);
+    }
+    //note: write is done directly to a file descriptor, different to 
+    //fwrite from file.h which acts over a (possibly buffered) FILE *structure
+    // more low-level, but I'm writing here to a special file. 
+    if (write(fd, mapping, map_len) != map_len) {
+        // error upon file writing - not all bytes were written
+        fprintf(stderr, "ERROR: open %s: %s \n", map_file, strerror(errno));
+        exit(EXIT_FAILURE);
+    }
+    close(fd);
+}
+
 /* stack size for cloned child - clone requests the stack location
    as one of the parameters, once it cannot use the same stack
    as its parent process due to the fact that they may share memory
@@ -93,7 +147,6 @@ int main(int argc, char *argv[]){
     char *stackTop;
     pid_t pid;
     struct utsname uts;
-
     if (argc < 2){
         fprintf(stderr, "usage: %s <child-hostname>\n", argv[0]);
         exit(EXIT_SUCCESS);
@@ -116,10 +169,25 @@ int main(int argc, char *argv[]){
     pid = clone(childFunc, stackTop, CLONE_NEWUTS 
                                      | CLONE_NEWPID
                                      | CLONE_NEWNS
+                                     | CLONE_NEWUSER
                                      | SIGCHLD, argv);
     if (pid == -1) {
         err(EXIT_FAILURE, "clone");
     }
+    printf("childPID is %i \n", pid);
+    // Step 5: map a uid from the host to a uid in the user namespace.
+    // I need to:
+    // - retrieve the pid to write to /proc/<pid>/uid_map
+    // - write the map to get the executing uid as root's 0 in
+    // this namespace so it will inherit privileges like the ones that
+    // can be used in CAP_SYS_ADMIN
+    // in other words '0 1000 1' - 0 is ID inside the namespace and 1000 is the ID outside
+    // the namespace - unprivileged user outisde has privilege in this namespace
+    // otherwise you cannot do anything execve, chroot, etc.
+    // the parent process needs to write to this file as it is the only
+    // between the two that is in the parent user namespace of the process pid,
+    // which is the host user namespace.
+
     if (munmap(stack, STACK_SIZE)){
         err(EXIT_FAILURE, "munmap");
     }

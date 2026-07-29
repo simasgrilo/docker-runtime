@@ -32,29 +32,15 @@ int main(int argc, char *argv[]) {
     char *containerRoot;
     // drops first argument as its the C program name
     for (int i = 1; i < sizeof(argv) - 4; i++) {
-        if (i == 1){
-            // retrieve the container root
-            containerRoot = (char*) malloc(sizeof(argv[i]));
-            containerRoot = argv[i];
-            continue;
-        }
         command[pos] = (char*) malloc(sizeof(argv[i]));
         command[pos] = argv[i];
         pos++;
     }
-    printf("chroot is %s\n", containerRoot);
-    int chrootSuccess = chroot(containerRoot);
+    int chrootSuccess = chroot("/");
     printf("chrootSuccess is %i\n", chrootSuccess);
     if (chrootSuccess != 0) {
         err(EXIT_FAILURE, "chret");
     }
-    // mounts to the new procfs created with CLONE_NEWNS
-    /*int mountSuccess = mount("proc", "/proc","proc", 0, NULL);
-    printf("mount is %i\n", mountSuccess);
-    if (mountSuccess != 0){
-        err(EXIT_FAILURE, "mount");
-    }*/
-
     // chroot does not automatically changes the working dir to 
     // the root of the chrooted jail.
     int chdirSuccess = chdir("/");
@@ -66,7 +52,5 @@ int main(int argc, char *argv[]) {
     if (ret != 0) {
         err(EXIT_FAILURE, "execv");
     }
-    //int unmountSuccess = umount("proc");
-    printf("end of child container\n");
 
 }

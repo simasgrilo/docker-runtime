@@ -165,23 +165,6 @@ void update_map(char *mapping, char *map_file) {
     close(fd);
 }
 
-void add_pid_to_cgroup(intmax_t pid, char* cgroup){ 
-    /*
-      Function to write the resources limited for the PID of the spawned process
-    */
-    int fd = open(cgroup, O_RDWR);
-    if (fd == -1) {
-        // error upon file opening
-        fprintf(stderr, "ERROR: open %s: %s \n", cgroup, strerror(errno));
-        exit(EXIT_FAILURE);
-    }
-    if (write(fd, (char*) pid, sizeof(pid)) == -1) {
-        // error upon file writing - not all bytes were written
-        fprintf(stderr, "ERROR: write %s: %s \n", cgroup, strerror(errno));
-        exit(EXIT_FAILURE);
-    }
-    close(fd);
-}
 
 /* stack size for cloned child - clone requests the stack location
    as one of the parameters, once it cannot use the same stack
@@ -200,9 +183,10 @@ int main(int argc, char *argv[]){
     char mapPath[PATH_MAX];
     char* uidMap;
     char* gidMap;
-    char cgroupPid[] = "/sys/fs/cgroup/user.slice/cgroup.procs";
-    // char[] cgorupRes = "/sys/fs/cgroup/"
-    // char[][] resources = ["+cpu", "+memory"];
+    char cgroupPath[PATH_MAX];
+    int cpuLim;
+    int memLim;
+    // char[] resources = "+cpu +memory";
 
 
     if (argc < 2){
@@ -269,9 +253,9 @@ int main(int argc, char *argv[]){
 
     /* step 6: use default cgroup in user.slice (/sys/fs/cgroup/user.slice) as an
        as an existing cgroup so I don't need to spawn a new cgroup anywhere in
-       /sys/fs/cgroup and unspawn it once the process is gone
+       /sys/fs/cgroup and unspawn it once the process is gone.
+       this needs to be done BEFORE the pipe between parent and child is closed
     */
-    add_pid_to_cgroup((intmax_t) pid, cgroupPid);
     if (munmap(stack, STACK_SIZE)){
         err(EXIT_FAILURE, "munmap");
     }

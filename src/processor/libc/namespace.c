@@ -165,6 +165,7 @@ void update_map(char *mapping, char *map_file) {
     close(fd);
 }
 
+
 /* stack size for cloned child - clone requests the stack location
    as one of the parameters, once it cannot use the same stack
    as its parent process due to the fact that they may share memory
@@ -182,6 +183,10 @@ int main(int argc, char *argv[]){
     char mapPath[PATH_MAX];
     char* uidMap;
     char* gidMap;
+    char cgroupPath[PATH_MAX];
+    int cpuLim;
+    int memLim;
+    // char[] resources = "+cpu +memory";
 
 
     if (argc < 2){
@@ -246,6 +251,11 @@ int main(int argc, char *argv[]){
     gidMap = mapBuff;
     update_map(gidMap, mapPath);
 
+    /* step 6: use default cgroup in user.slice (/sys/fs/cgroup/user.slice) as an
+       as an existing cgroup so I don't need to spawn a new cgroup anywhere in
+       /sys/fs/cgroup and unspawn it once the process is gone.
+       this needs to be done BEFORE the pipe between parent and child is closed
+    */
     if (munmap(stack, STACK_SIZE)){
         err(EXIT_FAILURE, "munmap");
     }
